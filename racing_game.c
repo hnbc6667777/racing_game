@@ -1,5 +1,14 @@
-#define GLFW_INCLUDE_GLCOREARB
+#ifdef __APPLE__
+#include <OpenGL/gl3.h>
+#else
+#define GL_GLEXT_PROTOTYPES
+#include <GL/gl.h>
+#include <GL/glext.h>
+#endif
+
+#define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -183,52 +192,42 @@ void init_track_mesh(unsigned int* VAO, unsigned int* VBO, unsigned int* EBO, in
     float outerR = TRACK_OUTER_RADIUS;
     float height = TRACK_HEIGHT;
 
-    // 顶点数量：每个分段有 4 个角点，但相邻分段共享顶点，所以总顶点数 = (numSegments+1) * 2
     int numVertices = (numSegments + 1) * 2;
     Vec3* vertices = malloc(numVertices * sizeof(Vec3));
     Vec3* normals = malloc(numVertices * sizeof(Vec3));
 
-    // 生成顶点位置和法线
     for (int i = 0; i <= numSegments; i++) {
         float angle = (float)i / numSegments * 2.0f * M_PI;
         float cosA = cosf(angle);
         float sinA = sinf(angle);
 
-        // 内圈点
         float x_in = innerR * cosA;
         float z_in = innerR * sinA;
-        // 外圈点
         float x_out = outerR * cosA;
         float z_out = outerR * sinA;
 
-        // 为增加视觉效果，让赛道有轻微起伏（正弦波）
         float y_in = height * sinf(angle * 4.0f) * 0.5f;
         float y_out = height * sinf(angle * 4.0f) * 0.5f;
 
         vertices[i*2]     = vec3(x_in, y_in, z_in);
         vertices[i*2 + 1] = vec3(x_out, y_out, z_out);
 
-        // 法线：简单指向正上方（平坦光照），但为了更好的视觉效果可以计算垂直方向
         normals[i*2]     = vec3(0.0f, 1.0f, 0.0f);
         normals[i*2 + 1] = vec3(0.0f, 1.0f, 0.0f);
     }
 
-    // 索引：每个分段生成两个三角形（四边形分解）
-    int numIndices = numSegments * 6; // 每个分段两个三角形，每个三角形3个索引
+    int numIndices = numSegments * 6;
     unsigned int* indices = malloc(numIndices * sizeof(unsigned int));
     for (int i = 0; i < numSegments; i++) {
         int base = i * 6;
-        // 三角形1：内圈i, 外圈i, 内圈i+1
         indices[base]     = i*2;
         indices[base + 1] = i*2 + 1;
         indices[base + 2] = (i+1)*2;
-        // 三角形2：外圈i, 外圈i+1, 内圈i+1
         indices[base + 3] = i*2 + 1;
         indices[base + 4] = (i+1)*2 + 1;
         indices[base + 5] = (i+1)*2;
     }
 
-    // 创建 VBO, VAO, EBO
     glGenVertexArrays(1, VAO);
     glGenBuffers(1, VBO);
     glGenBuffers(1, EBO);
@@ -237,14 +236,11 @@ void init_track_mesh(unsigned int* VAO, unsigned int* VBO, unsigned int* EBO, in
 
     glBindBuffer(GL_ARRAY_BUFFER, *VBO);
     glBufferData(GL_ARRAY_BUFFER, numVertices * sizeof(Vec3) * 2, NULL, GL_STATIC_DRAW);
-    // 分别上传位置和法线
     glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices * sizeof(Vec3), vertices);
     glBufferSubData(GL_ARRAY_BUFFER, numVertices * sizeof(Vec3), numVertices * sizeof(Vec3), normals);
 
-    // 位置属性
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vec3), (void*)0);
     glEnableVertexAttribArray(0);
-    // 法线属性
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vec3), (void*)(numVertices * sizeof(Vec3)));
     glEnableVertexAttribArray(1);
 
@@ -258,50 +254,42 @@ void init_track_mesh(unsigned int* VAO, unsigned int* VBO, unsigned int* EBO, in
     free(indices);
 }
 
-// 初始化赛车网格（简单立方体 + 轮子）
+// 初始化赛车网格（简单立方体）
 void init_car_mesh(unsigned int* VAO, unsigned int* VBO, unsigned int* EBO, int* indexCount) {
-    // 顶点数据：位置和法线（一个立方体）
     float vertices[] = {
-        // 位置 (x,y,z)              // 法线 (nx,ny,nz)
-        // 前面
-        -0.5f, -0.5f,  0.5f,         0.0f, 0.0f, 1.0f,
-         0.5f, -0.5f,  0.5f,         0.0f, 0.0f, 1.0f,
-         0.5f,  0.5f,  0.5f,         0.0f, 0.0f, 1.0f,
-        -0.5f,  0.5f,  0.5f,         0.0f, 0.0f, 1.0f,
-        // 后面
-        -0.5f, -0.5f, -0.5f,         0.0f, 0.0f, -1.0f,
-         0.5f, -0.5f, -0.5f,         0.0f, 0.0f, -1.0f,
-         0.5f,  0.5f, -0.5f,         0.0f, 0.0f, -1.0f,
-        -0.5f,  0.5f, -0.5f,         0.0f, 0.0f, -1.0f,
-        // 左面
-        -0.5f, -0.5f, -0.5f,        -1.0f, 0.0f, 0.0f,
-        -0.5f, -0.5f,  0.5f,        -1.0f, 0.0f, 0.0f,
-        -0.5f,  0.5f,  0.5f,        -1.0f, 0.0f, 0.0f,
-        -0.5f,  0.5f, -0.5f,        -1.0f, 0.0f, 0.0f,
-        // 右面
-         0.5f, -0.5f, -0.5f,         1.0f, 0.0f, 0.0f,
-         0.5f, -0.5f,  0.5f,         1.0f, 0.0f, 0.0f,
-         0.5f,  0.5f,  0.5f,         1.0f, 0.0f, 0.0f,
-         0.5f,  0.5f, -0.5f,         1.0f, 0.0f, 0.0f,
-        // 下面
-        -0.5f, -0.5f, -0.5f,         0.0f, -1.0f, 0.0f,
-         0.5f, -0.5f, -0.5f,         0.0f, -1.0f, 0.0f,
-         0.5f, -0.5f,  0.5f,         0.0f, -1.0f, 0.0f,
-        -0.5f, -0.5f,  0.5f,         0.0f, -1.0f, 0.0f,
-        // 上面
-        -0.5f,  0.5f, -0.5f,         0.0f, 1.0f, 0.0f,
-         0.5f,  0.5f, -0.5f,         0.0f, 1.0f, 0.0f,
-         0.5f,  0.5f,  0.5f,         0.0f, 1.0f, 0.0f,
-        -0.5f,  0.5f,  0.5f,         0.0f, 1.0f, 0.0f
+        -0.5f, -0.5f,  0.5f,  0.0f, 0.0f, 1.0f,
+         0.5f, -0.5f,  0.5f,  0.0f, 0.0f, 1.0f,
+         0.5f,  0.5f,  0.5f,  0.0f, 0.0f, 1.0f,
+        -0.5f,  0.5f,  0.5f,  0.0f, 0.0f, 1.0f,
+        -0.5f, -0.5f, -0.5f,  0.0f, 0.0f, -1.0f,
+         0.5f, -0.5f, -0.5f,  0.0f, 0.0f, -1.0f,
+         0.5f,  0.5f, -0.5f,  0.0f, 0.0f, -1.0f,
+        -0.5f,  0.5f, -0.5f,  0.0f, 0.0f, -1.0f,
+        -0.5f, -0.5f, -0.5f, -1.0f, 0.0f, 0.0f,
+        -0.5f, -0.5f,  0.5f, -1.0f, 0.0f, 0.0f,
+        -0.5f,  0.5f,  0.5f, -1.0f, 0.0f, 0.0f,
+        -0.5f,  0.5f, -0.5f, -1.0f, 0.0f, 0.0f,
+         0.5f, -0.5f, -0.5f,  1.0f, 0.0f, 0.0f,
+         0.5f, -0.5f,  0.5f,  1.0f, 0.0f, 0.0f,
+         0.5f,  0.5f,  0.5f,  1.0f, 0.0f, 0.0f,
+         0.5f,  0.5f, -0.5f,  1.0f, 0.0f, 0.0f,
+        -0.5f, -0.5f, -0.5f,  0.0f, -1.0f, 0.0f,
+         0.5f, -0.5f, -0.5f,  0.0f, -1.0f, 0.0f,
+         0.5f, -0.5f,  0.5f,  0.0f, -1.0f, 0.0f,
+        -0.5f, -0.5f,  0.5f,  0.0f, -1.0f, 0.0f,
+        -0.5f,  0.5f, -0.5f,  0.0f, 1.0f, 0.0f,
+         0.5f,  0.5f, -0.5f,  0.0f, 1.0f, 0.0f,
+         0.5f,  0.5f,  0.5f,  0.0f, 1.0f, 0.0f,
+        -0.5f,  0.5f,  0.5f,  0.0f, 1.0f, 0.0f
     };
 
     unsigned int indices[] = {
-         0, 1, 2,  0, 2, 3,  // 前面
-         4, 5, 6,  4, 6, 7,  // 后面
-         8, 9,10,  8,10,11,  // 左面
-        12,13,14, 12,14,15,  // 右面
-        16,17,18, 16,18,19,  // 下面
-        20,21,22, 20,22,23   // 上面
+         0, 1, 2,  0, 2, 3,
+         4, 5, 6,  4, 6, 7,
+         8, 9,10,  8,10,11,
+        12,13,14, 12,14,15,
+        16,17,18, 16,18,19,
+        20,21,22, 20,22,23
     };
 
     glGenVertexArrays(1, VAO);
@@ -316,10 +304,8 @@ void init_car_mesh(unsigned int* VAO, unsigned int* VBO, unsigned int* EBO, int*
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, *EBO);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
-    // 位置属性 (layout=0)
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
-    // 法线属性 (layout=1)
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
 
@@ -349,43 +335,36 @@ void key_callback(GLFWwindow* window, int key, int scancode, int action, int mod
 
 // 更新物理
 void update_physics(float deltaTime) {
-    // 加速/减速
     if (keys[0]) { // W
         car.speed += ACCELERATION * deltaTime;
         if (car.speed > MAX_SPEED) car.speed = MAX_SPEED;
     }
     if (keys[1]) { // S
         car.speed -= ACCELERATION * deltaTime;
-        if (car.speed < -MAX_SPEED/2) car.speed = -MAX_SPEED/2; // 倒车限速
+        if (car.speed < -MAX_SPEED/2) car.speed = -MAX_SPEED/2;
     }
-    // 摩擦力
     car.speed *= FRICTION;
     if (fabs(car.speed) < 0.01f) car.speed = 0.0f;
 
-    // 转向（只有速度不为零时才允许转向，模拟真实感）
     if (fabs(car.speed) > 0.1f) {
         float turn = 0.0f;
-        if (keys[2]) turn = 1.0f;  // A
-        if (keys[3]) turn = -1.0f; // D
-        car.angle += turn * TURN_SPEED * deltaTime * (car.speed / MAX_SPEED); // 速度越快转向越敏感
+        if (keys[2]) turn = 1.0f;
+        if (keys[3]) turn = -1.0f;
+        car.angle += turn * TURN_SPEED * deltaTime * (car.speed / MAX_SPEED);
     }
 
-    // 更新方向向量
-    car.direction = vec3(0.0f, 0.0f, 1.0f); // 初始指向 +Z
+    car.direction = vec3(0.0f, 0.0f, 1.0f);
     rotate_vector_y(&car.direction, car.angle);
 
-    // 移动位置
     car.position.x += car.direction.x * car.speed * deltaTime;
     car.position.z += car.direction.z * car.speed * deltaTime;
 
-    // 简单碰撞：限制在环形赛道内
     float dist = sqrtf(car.position.x*car.position.x + car.position.z*car.position.z);
     if (dist > TRACK_OUTER_RADIUS) {
-        // 推回至边界内
         float scale = TRACK_OUTER_RADIUS / dist;
         car.position.x *= scale;
         car.position.z *= scale;
-        car.speed *= -0.5f; // 碰撞减速
+        car.speed *= -0.5f;
     } else if (dist < TRACK_INNER_RADIUS) {
         float scale = TRACK_INNER_RADIUS / dist;
         car.position.x *= scale;
@@ -393,14 +372,12 @@ void update_physics(float deltaTime) {
         car.speed *= -0.5f;
     }
 
-    // 让车体随赛道高度起伏（简单效果：根据角度取正弦）
     float angle = atan2f(car.position.z, car.position.x);
-    car.position.y = TRACK_HEIGHT * sinf(angle * 4.0f) * 0.5f; // 与赛道起伏同步
+    car.position.y = TRACK_HEIGHT * sinf(angle * 4.0f) * 0.5f;
 }
 
 // 更新摄像机
 void update_camera() {
-    // 摄像机位于车后方 distance 距离，高度 height
     float distance = 8.0f;
     float height = 3.0f;
     Vec3 offset = vec3_mul(car.direction, -distance);
@@ -417,10 +394,8 @@ void render(unsigned int shaderProgram, unsigned int trackVAO, int trackIndexCou
 
     glUseProgram(shaderProgram);
 
-    // 设置视图和投影矩阵
     float viewMatrix[16];
     float projMatrix[16];
-    // 投影矩阵 (透视)
     float aspect = (float)WINDOW_WIDTH / (float)WINDOW_HEIGHT;
     float fov = 45.0f * M_PI / 180.0f;
     float nearPlane = 0.1f, farPlane = 100.0f;
@@ -442,7 +417,6 @@ void render(unsigned int shaderProgram, unsigned int trackVAO, int trackIndexCou
     projMatrix[14] = -(2.0f * farPlane * nearPlane) / (farPlane - nearPlane);
     projMatrix[15] = 0.0f;
 
-    // 视图矩阵 (lookAt)
     Vec3 up = vec3(0.0f, 1.0f, 0.0f);
     Vec3 f = vec3_normalize(vec3_sub(camera.target, camera.position));
     Vec3 s = vec3_normalize(vec3_cross(f, up));
@@ -465,17 +439,14 @@ void render(unsigned int shaderProgram, unsigned int trackVAO, int trackIndexCou
     viewMatrix[14] = vec3_dot(f, camera.position);
     viewMatrix[15] = 1.0f;
 
-    // 设置 uniform
     glUniformMatrix4fv(glGetUniformLocation(shaderProgram, "projection"), 1, GL_FALSE, projMatrix);
     glUniformMatrix4fv(glGetUniformLocation(shaderProgram, "view"), 1, GL_FALSE, viewMatrix);
 
-    // 光照位置和颜色
     glUniform3f(glGetUniformLocation(shaderProgram, "lightPos"), 20.0f, 20.0f, 20.0f);
     glUniform3f(glGetUniformLocation(shaderProgram, "viewPos"), camera.position.x, camera.position.y, camera.position.z);
     glUniform3f(glGetUniformLocation(shaderProgram, "lightColor"), 1.0f, 1.0f, 1.0f);
 
-    // 绘制赛道
-    glUniform3f(glGetUniformLocation(shaderProgram, "objectColor"), 0.3f, 0.7f, 0.3f); // 绿色
+    glUniform3f(glGetUniformLocation(shaderProgram, "objectColor"), 0.3f, 0.7f, 0.3f);
     float trackModel[16] = {
         1.0f, 0.0f, 0.0f, 0.0f,
         0.0f, 1.0f, 0.0f, 0.0f,
@@ -486,9 +457,7 @@ void render(unsigned int shaderProgram, unsigned int trackVAO, int trackIndexCou
     glBindVertexArray(trackVAO);
     glDrawElements(GL_TRIANGLES, trackIndexCount, GL_UNSIGNED_INT, 0);
 
-    // 绘制赛车
-    glUniform3f(glGetUniformLocation(shaderProgram, "objectColor"), 1.0f, 0.2f, 0.2f); // 红色
-    // 赛车的模型矩阵：平移至 car.position，并旋转 car.angle
+    glUniform3f(glGetUniformLocation(shaderProgram, "objectColor"), 1.0f, 0.2f, 0.2f);
     float carModel[16] = {
         cosf(car.angle), 0.0f, sinf(car.angle), 0.0f,
         0.0f, 1.0f, 0.0f, 0.0f,
@@ -501,7 +470,6 @@ void render(unsigned int shaderProgram, unsigned int trackVAO, int trackIndexCou
 }
 
 int main() {
-    // 初始化 GLFW
     if (!glfwInit()) {
         fprintf(stderr, "Failed to initialize GLFW\n");
         return -1;
@@ -509,7 +477,6 @@ int main() {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    // Wayland 下不需要额外提示，GLFW 会自动选择
 
     window = glfwCreateWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "3D Racing Game", NULL, NULL);
     if (!window) {
@@ -519,15 +486,12 @@ int main() {
     }
     glfwMakeContextCurrent(window);
     glfwSetKeyCallback(window, key_callback);
-    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED); // 隐藏鼠标
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
-    // 初始化 OpenGL
     glEnable(GL_DEPTH_TEST);
 
-    // 编译着色器
     unsigned int shaderProgram = create_shader_program();
 
-    // 创建网格
     unsigned int trackVAO, trackVBO, trackEBO;
     int trackIndexCount;
     init_track_mesh(&trackVAO, &trackVBO, &trackEBO, &trackIndexCount);
@@ -536,8 +500,7 @@ int main() {
     int carIndexCount;
     init_car_mesh(&carVAO, &carVBO, &carEBO, &carIndexCount);
 
-    // 初始化赛车状态
-    car.position = vec3(12.5f, 0.0f, 0.0f); // 放在赛道中间
+    car.position = vec3(12.5f, 0.0f, 0.0f);
     car.direction = vec3(0.0f, 0.0f, 1.0f);
     car.speed = 0.0f;
     car.angle = 0.0f;
@@ -545,14 +508,13 @@ int main() {
     camera.distance = 8.0f;
     camera.height = 3.0f;
 
-    // 主循环
     while (!glfwWindowShouldClose(window)) {
         float currentTime = (float)glfwGetTime();
         float deltaTime = currentTime - lastTime;
         lastTime = currentTime;
-        if (deltaTime > 0.1f) deltaTime = 0.1f; // 防止卡顿时跳跃过大
+        if (deltaTime > 0.1f) deltaTime = 0.1f;
 
-        if (keys[4]) { // ESC
+        if (keys[4]) {
             glfwSetWindowShouldClose(window, 1);
         }
 
@@ -565,7 +527,6 @@ int main() {
         glfwPollEvents();
     }
 
-    // 清理
     glDeleteVertexArrays(1, &trackVAO);
     glDeleteBuffers(1, &trackVBO);
     glDeleteBuffers(1, &trackEBO);
