@@ -1,3 +1,4 @@
+#define GLFW_INCLUDE_GLCOREARB
 #include <GLFW/glfw3.h>
 #include <math.h>
 #include <stdio.h>
@@ -48,7 +49,17 @@ Camera camera;
 float lastTime = 0.0f;
 int keys[6] = {0}; // W,A,S,D,ESC 状态
 
-// 简单向量运算
+// 向量运算函数声明
+Vec3 vec3(float x, float y, float z);
+Vec3 vec3_add(Vec3 a, Vec3 b);
+Vec3 vec3_sub(Vec3 a, Vec3 b);
+Vec3 vec3_mul(Vec3 v, float s);
+float vec3_dot(Vec3 a, Vec3 b);
+Vec3 vec3_cross(Vec3 a, Vec3 b);
+Vec3 vec3_normalize(Vec3 v);
+void rotate_vector_y(Vec3* v, float angle);
+
+// 向量运算定义
 Vec3 vec3(float x, float y, float z) {
     Vec3 v = {x, y, z};
     return v;
@@ -70,13 +81,18 @@ float vec3_dot(Vec3 a, Vec3 b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
+Vec3 vec3_cross(Vec3 a, Vec3 b) {
+    return vec3(a.y * b.z - a.z * b.y,
+                a.z * b.x - a.x * b.z,
+                a.x * b.y - a.y * b.x);
+}
+
 Vec3 vec3_normalize(Vec3 v) {
     float len = sqrtf(v.x*v.x + v.y*v.y + v.z*v.z);
     if (len > 0.0f) return vec3(v.x/len, v.y/len, v.z/len);
     return v;
 }
 
-// 矩阵函数（简化，仅用于旋转）
 void rotate_vector_y(Vec3* v, float angle) {
     float c = cosf(angle);
     float s = sinf(angle);
@@ -220,10 +236,8 @@ void init_track_mesh(unsigned int* VAO, unsigned int* VBO, unsigned int* EBO, in
     glBindVertexArray(*VAO);
 
     glBindBuffer(GL_ARRAY_BUFFER, *VBO);
-    glBufferData(GL_ARRAY_BUFFER, numVertices * sizeof(Vec3) * 2, NULL, GL_STATIC_DRAW); // 位置+法线
-    // 分别上传位置和法线（简单方式：交错存放）
-    // 实际上我们分别上传会更清晰：先上传位置，再上传法线。但为简化，此处上传两次。
-    // 更好的做法：使用结构体或分开的缓冲区。这里我们分两次调用 glBufferSubData。
+    glBufferData(GL_ARRAY_BUFFER, numVertices * sizeof(Vec3) * 2, NULL, GL_STATIC_DRAW);
+    // 分别上传位置和法线
     glBufferSubData(GL_ARRAY_BUFFER, 0, numVertices * sizeof(Vec3), vertices);
     glBufferSubData(GL_ARRAY_BUFFER, numVertices * sizeof(Vec3), numVertices * sizeof(Vec3), normals);
 
@@ -406,20 +420,6 @@ void render(unsigned int shaderProgram, unsigned int trackVAO, int trackIndexCou
     // 设置视图和投影矩阵
     float viewMatrix[16];
     float projMatrix[16];
-    // 构建 lookAt 矩阵 (简化: 使用 gluLookAt 风格，但这里手动计算)
-    // 使用数学库会更简洁，此处直接使用 glMatrixMode 的方式不适用于核心剖面，所以自己构建
-    // 为了简化，我们使用内置的数学函数生成 lookAt 和 perspective 矩阵
-    // 由于篇幅，这里使用近似方法：直接使用 GLM 风格但手动填充
-    // 实际上更好的做法是包含一个简单的数学库，但这里我们手动设置几个常用矩阵函数
-    // 为了简洁，我们省略具体实现，而是用 glUniform 传递预先计算好的矩阵
-    // 注意：在核心剖面，我们必须自己提供矩阵。
-    // 下面我们实现两个辅助函数来生成 lookAt 和 perspective 矩阵。
-
-    // 由于代码已较长，这里使用一个简化的方式：假设摄像机固定，便于运行。
-    // 但为了完整性，我们仍然给出正确的矩阵计算（但可能占用篇幅）。
-    // 实际上，我们可以使用 glm 库，但题目要求尽量少依赖，所以手动实现。
-    // 以下是一个简单的矩阵构造，读者可自行验证。
-
     // 投影矩阵 (透视)
     float aspect = (float)WINDOW_WIDTH / (float)WINDOW_HEIGHT;
     float fov = 45.0f * M_PI / 180.0f;
@@ -445,13 +445,8 @@ void render(unsigned int shaderProgram, unsigned int trackVAO, int trackIndexCou
     // 视图矩阵 (lookAt)
     Vec3 up = vec3(0.0f, 1.0f, 0.0f);
     Vec3 f = vec3_normalize(vec3_sub(camera.target, camera.position));
-    Vec3 s = vec3_normalize(vec3_cross(f, up));  // 需要实现叉乘
+    Vec3 s = vec3_normalize(vec3_cross(f, up));
     Vec3 u = vec3_cross(s, f);
-
-    // 实现叉乘
-    Vec3 vec3_cross(Vec3 a, Vec3 b) {
-        return vec3(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x);
-    }
 
     viewMatrix[0] = s.x;
     viewMatrix[1] = u.x;
